@@ -152,7 +152,7 @@ state = "${STATEDIR}"
 	args = ["--decryption-keys-path", "${LOCAL_KEYS_PATH}"]
 
     [stream_processors."io.containerd.ocicrypt.decoder.v1.tar.zstd"]
-	accepts = ["application/vnd.oci.image.layer.v1.tar+zsdt+encrypted"]
+	accepts = ["application/vnd.oci.image.layer.v1.tar+zstd+encrypted"]
 	returns = "application/vnd.oci.image.layer.v1.tar+zstd"
 	path = "${BIN}/ctd-decoder"
 	args = ["--decryption-keys-path", "${LOCAL_KEYS_PATH}"]
