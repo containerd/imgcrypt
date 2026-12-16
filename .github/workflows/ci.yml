@@ -66,6 +66,13 @@ jobs:
           working-directory: src/github.com/containerd/imgcrypt
           args: --timeout 120s
 
+      - name: ShellCheck
+        shell: bash
+        working-directory: src/github.com/containerd/imgcrypt
+        run: |
+          sudo apt install shellcheck
+          shellcheck script/check_format.sh script/tests/softhsm_setup script/tests/test_encryption.sh
+
   tests:
     strategy:
       matrix:
