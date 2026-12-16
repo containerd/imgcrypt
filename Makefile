@@ -41,6 +41,7 @@ bin/ctr-enc: cmd/ctr FORCE
 
 check:
 	@echo "$@"
+	@shellcheck script/check_format.sh script/tests/softhsm_setup script/tests/test_encryption.sh
 	@golangci-lint run
 	@script/check_format.sh
 

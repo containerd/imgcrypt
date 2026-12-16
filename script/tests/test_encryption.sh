@@ -14,13 +14,12 @@
 #   See the License for the specific language governing permissions and
 #   limitations under the License.
 
-sudo -v
-if [ $? -ne 0 ]; then
+if ! sudo -v; then
 	echo "Need to be able to use sudo."
 	exit 1
 fi
 
-if [ -z ${CONTAINERD} ] || [ ! -x ${CONTAINERD} ]; then
+if [ -z "${CONTAINERD}" ] || [ ! -x "${CONTAINERD}" ]; then
 	echo "CONTAINERD env. variable must have path to containerd"
 	exit 1
 fi
@@ -66,13 +65,13 @@ trap "cleanup" EXIT QUIT
 
 cleanup() {
 	if [ -n "$CONTAINERD_PID" ]; then
-		sudo kill -9 ${CONTAINERD_PID}
+		sudo kill -9 "${CONTAINERD_PID}"
 	fi
 	if [ -n "${LOGFILE}" ]; then
 		sudo cat "${LOGFILE}"
 	fi
 	if [ -n "${WORKDIR}" ]; then
-		sudo rm -rf ${WORKDIR}
+		sudo rm -rf "${WORKDIR}"
 	fi
 	echo "Clean up complete"
 	echo
@@ -90,7 +89,7 @@ setup() {
 }
 
 startContainerd() {
-	cat <<_EOF_ >${CONFIG_TOML}
+	cat <<_EOF_ >"${CONFIG_TOML}"
 version = 2
 disabled_plugins = ["io.containerd.grpc.v1.cri"]
 root = "${ROOTDIR}"
@@ -116,25 +115,24 @@ state = "${STATEDIR}"
 	returns = "application/vnd.oci.image.layer.v1.tar"
 	path = "${BIN}/ctd-decoder"
 _EOF_
-	mkdir -p ${ROOTDIR}
-	mkdir -p ${STATEDIR}
+	mkdir -p "${ROOTDIR}"
+	mkdir -p "${STATEDIR}"
 	sudo bash -c "${CONTAINERD} -c ${CONFIG_TOML} &>${LOGFILE} & echo \$! > ${PIDFILE}; wait" &
 	sleep 1
-	CONTAINERD_PID="$(cat ${PIDFILE})"
-	sudo kill -0 ${CONTAINERD_PID}
-	if [ $? -ne 0 ]; then
+	CONTAINERD_PID="$(cat "${PIDFILE}")"
+	if ! sudo kill -0 "${CONTAINERD_PID}"; then
 		echo "Could not start containerd"
-		cat ${CONFIG_TOML}
-		cat ${LOGFILE}
+		cat "${CONFIG_TOML}"
+		cat "${LOGFILE}"
 		exit 1
 	fi
-	sudo chmod 777 ${CONTAINERD_SOCKET}
+	sudo chmod 777 "${CONTAINERD_SOCKET}"
 }
 
 startContainerdLocalKeys() {
 	LOCAL_KEYS_PATH="${WORKDIR}/keys"
-	mkdir -p ${LOCAL_KEYS_PATH}
-	cat <<_EOF_ >${CONFIG_TOML}
+	mkdir -p "${LOCAL_KEYS_PATH}"
+	cat <<_EOF_ >"${CONFIG_TOML}"
 version = 2
 disabled_plugins = ["io.containerd.grpc.v1.cri"]
 root = "${ROOTDIR}"
@@ -163,25 +161,24 @@ state = "${STATEDIR}"
 	path = "${BIN}/ctd-decoder"
 	args = ["--decryption-keys-path", "${LOCAL_KEYS_PATH}"]
 _EOF_
-	mkdir -p ${ROOTDIR}
-	mkdir -p ${STATEDIR}
+	mkdir -p "${ROOTDIR}"
+	mkdir -p "${STATEDIR}"
 	sudo bash -c "OCICRYPT_CONFIG=internal ${CONTAINERD} -c ${CONFIG_TOML} &>${LOGFILE} & echo \$! > ${PIDFILE}; wait" &
 	sleep 1
-	CONTAINERD_PID="$(cat ${PIDFILE})"
-	sudo kill -0 ${CONTAINERD_PID}
-	if [ $? -ne 0 ]; then
+	CONTAINERD_PID="$(cat "${PIDFILE}")"
+	if ! sudo kill -0 "${CONTAINERD_PID}"; then
 		echo "Could not start containerd"
-		cat ${CONFIG_TOML}
-		cat ${LOGFILE}
+		cat "${CONFIG_TOML}"
+		cat "${LOGFILE}"
 		exit 1
 	fi
-	sudo chmod 777 ${CONTAINERD_SOCKET}
+	sudo chmod 777 "${CONTAINERD_SOCKET}"
 }
 
 failExit() {
 	local rc=$1
 	local msg="$2"
-	if [ $rc -ne 0 ]; then
+	if [ "$rc" -ne 0 ]; then
 		echo -e "Error: $msg" >&2
 		echo >&2
 		exit 1
@@ -219,7 +216,7 @@ remove_all_snapshots()
 	# The following is a brute-force removal ignoring dependencies
 	while [ -n "$($CTR snapshot ls | tail -n +2)" ]; do
 		for v in $($CTR snapshot ls | tail -n +2 | cut -d" " -f1); do
-			$CTR snapshot rm $v &>/dev/null
+			$CTR snapshot rm "$v" &>/dev/null
 		done
 	done
 }
@@ -231,11 +228,11 @@ setupPGP() {
 		failExit 1 "Missing gpg2 executable."
 	fi
 
-	mkdir -p ${GPGHOMEDIR}
+	mkdir -p "${GPGHOMEDIR}"
 	failExit $? "Could not create GPG2 home directory"
-	gpg2 --home ${GPGHOMEDIR} --import <(echo "${GPGTESTKEY1}" | base64 -d) &>/dev/null
+	gpg2 --home "${GPGHOMEDIR}" --import <(echo "${GPGTESTKEY1}" | base64 -d) &>/dev/null
 	failExit $? "Could not import GPG2 test key 1"
-	gpg2 --home ${GPGHOMEDIR} --import <(echo "${GPGTESTKEY2}" | base64 -d) &>/dev/null
+	gpg2 --home "${GPGHOMEDIR}" --import <(echo "${GPGTESTKEY2}" | base64 -d) &>/dev/null
 	failExit $? "Could not import GPG2 test key 1"
 }
 
@@ -245,7 +242,7 @@ testPGP() {
 
 	# nginx has large layers that are worth testing
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--platform linux/amd64 \
 		--recipient pgp:testkey1@key.org \
@@ -264,7 +261,7 @@ testPGP() {
 	failExit $? "Image layerinfo on PGP encrypted image shows unexpected encryption"
 
 	$CTR images decrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
 		${NGINX_ENC} ${NGINX_DEC}
@@ -283,7 +280,7 @@ testPGP() {
 	echo "Testing PGP Type of encryption on ${ALPINE}"
 
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--recipient pgp:testkey1@key.org \
 		${ALPINE} ${ALPINE_ENC}
@@ -301,7 +298,7 @@ testPGP() {
 	failExit $? "Image layerinfo on PGP encrypted image shows unexpected encryption"
 
 	$CTR images decrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
 		${ALPINE_ENC} ${ALPINE_DEC}
@@ -321,7 +318,7 @@ testPGP() {
 
 	$CTR images export \
 		--all-platforms \
-		${WORKDIR}/${ALPINE_ENC_EXPORT_NAME} ${ALPINE_ENC}
+		"${WORKDIR}/${ALPINE_ENC_EXPORT_NAME}" ${ALPINE_ENC}
 	failExit $? "Could not export ${ALPINE_ENC}"
 
 	# remove ${ALPINE} and ${ALPINE_ENC} to clear cached and so we need to decrypt
@@ -330,21 +327,20 @@ testPGP() {
 	remove_all_snapshots
 
 
-	$CTR images import \
+	if $CTR images import \
 		--all-platforms \
 		--base-name ${ALPINE_ENC_IMPORT_BASE} \
-		${WORKDIR}/${ALPINE_ENC_EXPORT_NAME} &>/dev/null
-	if [ $? -eq 0 ]; then
+		"${WORKDIR}/${ALPINE_ENC_EXPORT_NAME}" &>/dev/null; then
 		failExit 1 "Import of encrypted image without passing PGP key should not have succeeded"
 	fi
 
 	MSG=$($CTR images import \
 		--all-platforms \
 		--base-name ${ALPINE_ENC_IMPORT_BASE} \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
-		${WORKDIR}/${ALPINE_ENC_EXPORT_NAME} 2>&1)
+		"${WORKDIR}/${ALPINE_ENC_EXPORT_NAME}" 2>&1)
 	failExit $? "Import of PGP encrypted image should have worked\n$MSG"
 
 	LAYER_INFO_ALPINE_ENC_NEW="$($CTR images layerinfo ${ALPINE_ENC})"
@@ -359,7 +355,7 @@ testPGP() {
 
 	# restore ${ALPINE}
 	MSG=$($CTR images decrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
 		${ALPINE_ENC} ${ALPINE} 2>&1)
@@ -377,8 +373,8 @@ testPGP() {
 	echo "Testing creation of container from encrypted image"
 	MSG=$($CTR container rm testcontainer1 2>&1)
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
-	MSG=$(sudo $CTR container create ${ALPINE_ENC} testcontainer1 2>&1)
-	if [ $? -eq 0 ]; then
+	# shellcheck disable=SC2086
+	if MSG=$(sudo $CTR container create ${ALPINE_ENC} testcontainer1 2>&1); then
 		MSG=$($CTR container rm testcontainer1 2>&1)
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to create a container from encrypted image without passing keys"
@@ -387,16 +383,15 @@ testPGP() {
 	MSG=$(sudo bash -c "$CTR container create \
 		--gpg-homedir ${GPGHOMEDIR} \
 		--gpg-version 2 \
-		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
+		--key <(echo ${GPGTESTKEY1} | base64 -d) \
 		${ALPINE_ENC} testcontainer1 2>&1")
 	failExit $? "Should have been able to create a container from encrypted image when passing keys\n${MSG}"
 	MSG=$($CTR container rm testcontainer1 2>&1)
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
 
-	MSG=$(sudo bash -c "$CTR run \
+	if MSG=$(sudo bash -c "$CTR run \
 		--rm \
-		${ALPINE_ENC} testcontainer1 echo 'Hello world'" 2>&1)
-	if [ $? -eq 0 ]; then
+		${ALPINE_ENC} testcontainer1 echo 'Hello world'" 2>&1); then
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to run a container from encrypted image without passing keys"
 	fi
@@ -404,7 +399,7 @@ testPGP() {
 	MSG=$(sudo bash -c "$CTR run \
 		--gpg-homedir ${GPGHOMEDIR} \
 		--gpg-version 2 \
-		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
+		--key <(echo ${GPGTESTKEY1} | base64 -d) \
 		--rm \
 		${ALPINE_ENC} testcontainer1 echo 'Hello world'" 2>&1)
 	failExit $? "Should have been able to run a container from encrypted image when passing keys\n${MSG}"
@@ -413,7 +408,7 @@ testPGP() {
 	echo
 	echo "Testing adding a PGP recipient"
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--key <(echo "${GPGTESTKEY1}" | base64 -d) \
 		--recipient pgp:testkey2@key.org ${ALPINE_ENC}
@@ -430,7 +425,7 @@ testPGP() {
 		<(echo -n "0xbebc2c4b1c4ef646,0xbfb902bf9ff6f235RECIPIENTS")
 	failExit $? "Image layerinfo on PGP encrypted image shows unexpected recipients"
 
-	LAYER_INFO_ALPINE_ENC="$($CTR images layerinfo --gpg-homedir ${GPGHOMEDIR} --gpg-version 2 ${ALPINE_ENC})"
+	LAYER_INFO_ALPINE_ENC="$($CTR images layerinfo --gpg-homedir "${GPGHOMEDIR}" --gpg-version 2 ${ALPINE_ENC})"
 	failExit $? "Image layerinfo on PGP encrypted image failed"
 
 	diff <(echo "${LAYER_INFO_ALPINE_ENC}" | gawk '{print $6 $7}' | sort | uniq | tr -d '\n') \
@@ -439,7 +434,7 @@ testPGP() {
 
 	for privkey in ${GPGTESTKEY1} ${GPGTESTKEY2}; do
 		$CTR images decrypt \
-			--gpg-homedir ${GPGHOMEDIR} \
+			--gpg-homedir "${GPGHOMEDIR}" \
 			--gpg-version 2 \
 			--key <(echo "${privkey}" | base64 -d) \
 			${ALPINE_ENC} ${ALPINE_DEC}
@@ -497,62 +492,62 @@ createJWEKeys() {
 
 	traditional=$(openssl genrsa --help 2>&1| sed -n 's/.*\(-traditional\).*/\1/p')
 
-	MSG="$(openssl genrsa -out ${PRIVKEYPEM} 2>&1)"
+	MSG="$(openssl genrsa -out "${PRIVKEYPEM}" 2>&1)"
 	failExit $? "Could not generate private key\n$MSG"
 
-	MSG="$(openssl rsa -inform pem -outform der -in ${PRIVKEYPEM} -out ${PRIVKEYDER} 2>&1)"
+	MSG="$(openssl rsa -inform pem -outform der -in "${PRIVKEYPEM}" -out "${PRIVKEYDER}" 2>&1)"
 	failExit $? "Could not convert private key to DER format\n$MSG"
 
-	MSG="$(openssl pkcs8 -topk8 -nocrypt -inform pem -outform pem -in ${PRIVKEYPEM} -out ${PRIVKEYPK8PEM} 2>&1)"
+	MSG="$(openssl pkcs8 -topk8 -nocrypt -inform pem -outform pem -in "${PRIVKEYPEM}" -out "${PRIVKEYPK8PEM}" 2>&1)"
 	failExit $? "Could not convert private key to PKCS8 PEM format\n$MSG"
 
-	MSG="$(openssl pkcs8 -topk8 -nocrypt -inform pem -outform der -in ${PRIVKEYPEM} -out ${PRIVKEYPK8DER} 2>&1)"
+	MSG="$(openssl pkcs8 -topk8 -nocrypt -inform pem -outform der -in "${PRIVKEYPEM}" -out "${PRIVKEYPK8DER}" 2>&1)"
 	failExit $? "Could not convert private key to PKCS8 DER format\n$MSG"
 
-	MSG="$(openssl rsa -inform pem -outform pem -pubout -in ${PRIVKEYPEM} -out ${PUBKEYPEM} 2>&1)"
+	MSG="$(openssl rsa -inform pem -outform pem -pubout -in "${PRIVKEYPEM}" -out "${PUBKEYPEM}" 2>&1)"
 	failExit $? "Could not write public key in PEM format\n$MSG"
 
-	MSG="$(openssl rsa -inform pem -outform der -pubout -in ${PRIVKEYPEM} -out ${PUBKEYDER} 2>&1)"
+	MSG="$(openssl rsa -inform pem -outform der -pubout -in "${PRIVKEYPEM}" -out "${PUBKEYDER}" 2>&1)"
 	failExit $? "Could not write public key in PEM format\n$MSG"
 
-	MSG="$(openssl genrsa -out ${PRIVKEY2PEM} 2>&1)"
+	MSG="$(openssl genrsa -out "${PRIVKEY2PEM}" 2>&1)"
 	failExit $? "Could not generate 2nd private key\n$MSG"
 
-	MSG="$(openssl rsa -inform pem -outform pem -pubout -in ${PRIVKEY2PEM} -out ${PUBKEY2PEM} 2>&1)"
+	MSG="$(openssl rsa -inform pem -outform pem -pubout -in "${PRIVKEY2PEM}" -out "${PUBKEY2PEM}" 2>&1)"
 	failExit $? "Could not write 2nd public key in PEM format\n$MSG"
 
-	MSG="$(openssl genrsa ${traditional} -aes256 -passout pass:${PRIVKEY3PASSWORD} -out ${PRIVKEY3PASSPEM} 2>&1)"
+	MSG="$(openssl genrsa ${traditional:+${traditional}} -aes256 -passout "pass:${PRIVKEY3PASSWORD}" -out "${PRIVKEY3PASSPEM}" 2>&1)"
 	failExit $? "Could not generate 3rd private key\n$MSG"
 
-	MSG="$(openssl rsa ${traditional} -inform pem -outform pem -passin pass:${PRIVKEY3PASSWORD} -pubout -in ${PRIVKEY3PASSPEM} -out ${PUBKEY3PEM} 2>&1)"
+	MSG="$(openssl rsa ${traditional:+${traditional}} -inform pem -outform pem -passin "pass:${PRIVKEY3PASSWORD}" -pubout -in "${PRIVKEY3PASSPEM}" -out "${PUBKEY3PEM}" 2>&1)"
 	failExit $? "Could not write 3rd public key in PEM format\n$MSG"
 
-	MSG="$(openssl ecparam -genkey -out ${ECPRIVKEYDER} -outform der -name secp521r1 2>&1)"
+	MSG="$(openssl ecparam -genkey -out "${ECPRIVKEYDER}" -outform der -name secp521r1 2>&1)"
 	failExit $? "Could not generate EC private key\n$MSG"
 
-	MSG="$(openssl ec -in ${ECPRIVKEYDER} -inform der -pubout -outform der -out ${ECPUBKEYDER} 2>&1)"
+	MSG="$(openssl ec -in "${ECPRIVKEYDER}" -inform der -pubout -outform der -out "${ECPUBKEYDER}" 2>&1)"
 	rc=$?
 	# openssl may not have been able to read the EC key
 	if [[ $MSG =~ "unable to load Key" ]]; then
 		echo "OpenSSL cannot deal with DER formatted EC keys; cheating by using an RSA key"
 		# we cheat a bit in this case
-		cp ${PRIVKEYDER} ${ECPRIVKEYDER}
-		cp ${PUBKEYDER} ${ECPUBKEYDER}
+		cp "${PRIVKEYDER}" "${ECPRIVKEYDER}"
+		cp "${PUBKEYDER}" "${ECPUBKEYDER}"
 		rc=0
 	fi
 	failExit $rc "Could not write EC public key in DER format\n$MSG"
 
-	echo "${JWKTESTKEY1}" >${PRIVKEYJWK}
-	echo "${JWKTESTPUBKEY1}" >${PUBKEYJWK}
+	echo "${JWKTESTKEY1}" >"${PRIVKEYJWK}"
+	echo "${JWKTESTPUBKEY1}" >"${PUBKEYJWK}"
 
-	echo "${JWKTESTKEY2}" >${PRIVKEY2JWK}
-	echo "${JWKTESTPUBKEY2}" >${PUBKEY2JWK}
+	echo "${JWKTESTKEY2}" >"${PRIVKEY2JWK}"
+	echo "${JWKTESTPUBKEY2}" >"${PUBKEY2JWK}"
 
-	echo "${JWKTESTKEY3}" >${PRIVKEY3JWK}
-	echo "${JWKTESTPUBKEY3}" >${PUBKEY3JWK}
+	echo "${JWKTESTKEY3}" >"${PRIVKEY3JWK}"
+	echo "${JWKTESTPUBKEY3}" >"${PUBKEY3JWK}"
 
-	echo "${JWKECTESTKEY1}" >${ECPRIVKEYJWK}
-	echo "${JWKECTESTPUBKEY1}" >${ECPUBKEYJWK}
+	echo "${JWKECTESTKEY1}" >"${ECPRIVKEYJWK}"
+	echo "${JWKECTESTPUBKEY1}" >"${ECPUBKEYJWK}"
 }
 
 testJWE() {
@@ -562,7 +557,7 @@ testJWE() {
 	for recipient in jwe:${PUBKEYDER} jwe:${PUBKEYPEM}; do
 
 		$CTR images encrypt \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			${ALPINE} ${ALPINE_ENC}
 		failExit $? "Image encryption with JWE failed; public key: ${recipient}"
 
@@ -579,7 +574,7 @@ testJWE() {
 
 		for privkey in ${PRIVKEYPEM} ${PRIVKEYDER} ${PRIVKEYPK8PEM} ${PRIVKEYPK8DER}; do
 			$CTR images decrypt \
-				--key ${privkey} \
+				--key "${privkey}" \
 				${ALPINE_ENC} ${ALPINE_DEC}
 			failExit $? "Image decryption with JWE failed: private key: ${privkey}"
 
@@ -603,15 +598,15 @@ testJWE() {
 
 	echo "Testing adding a JWE recipient"
 	$CTR images encrypt \
-		--recipient ${recipient} \
+		--recipient "${recipient}" \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption with JWE failed; public key: ${recipient}"
 
 	$CTR images encrypt \
-		--key ${PRIVKEYPEM} \
-		--recipient jwe:${PUBKEY2PEM} \
-		--recipient jwe:${PUBKEY3PEM} \
-		--recipient jwe:${ECPUBKEYDER} \
+		--key "${PRIVKEYPEM}" \
+		--recipient "jwe:${PUBKEY2PEM}" \
+		--recipient "jwe:${PUBKEY3PEM}" \
+		--recipient "jwe:${ECPUBKEYDER}" \
 		${ALPINE_ENC}
 	failExit $? "Adding recipient to JWE encrypted image failed"
 
@@ -621,7 +616,7 @@ testJWE() {
 			key=${privkey}:pass=${PRIVKEY3PASSWORD}
 		fi
 		$CTR images decrypt \
-			--key ${key} \
+			--key "${key}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with JWE failed: private key: ${privkey}"
 
@@ -645,7 +640,7 @@ testJWE() {
 	# Test with RSA key
 	for recipient in jwe:${PUBKEYJWK} jwe:${PUBKEY2JWK} jwe:${PUBKEY3JWK}; do
 		$CTR images encrypt \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			${ALPINE} ${ALPINE_ENC}
 		failExit $? "Image encryption with JWE failed; RSA public key: ${recipient}"
 
@@ -662,7 +657,7 @@ testJWE() {
 
 		for privkey in ${PRIVKEYJWK} ${PRIVKEY2JWK} ${PRIVKEY3JWK}; do
 			$CTR images decrypt \
-				--key ${privkey} \
+				--key "${privkey}" \
 				${ALPINE_ENC} ${ALPINE_DEC}
 			failExit $? "Image decryption with JWE failed: RSA private key: ${privkey}"
 
@@ -682,7 +677,7 @@ testJWE() {
 	# Test with EC key
 	for recipient in jwe:${ECPUBKEYJWK}; do
 		$CTR images encrypt \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			${ALPINE} ${ALPINE_ENC}
 		failExit $? "Image encryption with JWE failed; EC public key: ${recipient}"
 
@@ -699,7 +694,7 @@ testJWE() {
 
 		for privkey in ${ECPRIVKEYJWK}; do
 			$CTR images decrypt \
-				--key ${privkey} \
+				--key "${privkey}" \
 				${ALPINE_ENC} ${ALPINE_DEC}
 			failExit $? "Image decryption with JWE failed: EC private key: ${privkey}"
 
@@ -724,7 +719,7 @@ testJWE() {
 
 	recipient=jwe:${PUBKEYJWK}
 	$CTR images encrypt \
-		--recipient ${recipient} \
+		--recipient "${recipient}" \
 		${BASH} ${BASH_ENC}
 	failExit $? "Image encryption with JWE failed; public key: ${recipient}"
 
@@ -733,8 +728,8 @@ testJWE() {
 
 	# Create testcontainer1 from encrypted bash image ${BASH_ENC}
 	# Creating the container without providing (right) key must fail
-	MSG=$(sudo $CTR container create ${BASH_ENC} testcontainer1 2>&1)
-	if [ $? -eq 0 ]; then
+	# shellcheck disable=SC2086
+	if MSG=$(sudo $CTR container create ${BASH_ENC} testcontainer1 2>&1); then
 		MSG=$($CTR container rm testcontainer1 2>&1)
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to create a container from encrypted image without passing keys"
@@ -750,10 +745,9 @@ testJWE() {
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
 
 	# running the container without providing (right) key must fail
-	MSG=$(sudo bash -c "$CTR run \
+	if MSG=$(sudo bash -c "$CTR run \
 		--rm \
-		${BASH_ENC} testcontainer1 echo 'Hello world'" 2>&1)
-	if [ $? -eq 0 ]; then
+		${BASH_ENC} testcontainer1 echo 'Hello world'" 2>&1); then
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to run a container from encrypted image without passing keys"
 	fi
@@ -787,8 +781,8 @@ testLocalKeys() {
 	local recipient1=jwe:${PUBKEYPEM}
 	local recipient2=pkcs11:${SOFTHSM_KEY}
 	$CTR images encrypt \
-		--recipient ${recipient1} \
-		--recipient ${recipient2} \
+		--recipient "${recipient1}" \
+		--recipient "${recipient2}" \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption with JWE and PKCS11 failed"
 
@@ -805,13 +799,13 @@ testLocalKeys() {
 
 	# Remove snapshots to force the decryption with unpacker
 	for i in $($CTR snapshots ls | tail -n +2 | awk '{print $1}'); do
-		MSG=$($CTR snapshots rm $i 2>&1)
+		MSG=$($CTR snapshots rm "$i" 2>&1)
 	done
 
 	MSG=$($CTR container rm testcontainer1 2>&1)
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
-	MSG=$(sudo $CTR container create ${ALPINE_ENC} testcontainer1 2>&1)
-	if [ $? -eq 0 ]; then
+	# shellcheck disable=SC2086
+	if MSG=$(sudo $CTR container create ${ALPINE_ENC} testcontainer1 2>&1); then
 		MSG=$($CTR container rm testcontainer1 2>&1)
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to create a container from encrypted image without local keys existing"
@@ -819,12 +813,13 @@ testLocalKeys() {
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
 
 	for privkey in ${PRIVKEYPEM} ${ECPRIVKEYDER}; do
-		cp $privkey ${LOCAL_KEYS_PATH}/.
+		cp "$privkey" "${LOCAL_KEYS_PATH}"/.
 	done
 
 	echo "Testing creation of container from encrypted image with local keys (JWE)"
 	MSG=$($CTR container rm testcontainer1 2>&1)
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
+	# shellcheck disable=SC2086
 	MSG=$(sudo $CTR container create --skip-decrypt-auth ${ALPINE_ENC} testcontainer1 2>&1)
 
 	failExit $? "Should have been able to create a container from encrypted image when local keys exists (JWE)\n${MSG}"
@@ -832,14 +827,15 @@ testLocalKeys() {
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
 	remove_all_snapshots
 
-	rm -f ${LOCAL_KEYS_PATH}/*
+	rm -f "${LOCAL_KEYS_PATH}"/*
 
 	# now test with the pkcs11 key
 	for privkey in ${SOFTHSM_KEY}; do
-		cp $privkey ${LOCAL_KEYS_PATH}/.
+		cp "$privkey" "${LOCAL_KEYS_PATH}"/.
 	done
 
 	echo "Testing creation of container from encrypted image with local keys (PKCS11)"
+	# shellcheck disable=SC2086
 	MSG=$(sudo $CTR container create --skip-decrypt-auth ${ALPINE_ENC} testcontainer1 2>&1)
 
 	failExit $? "Should have been able to create a container from encrypted image when local keys exists (PKCS11)\n${MSG}"
@@ -853,13 +849,13 @@ testLocalKeys() {
 	echo "PASS: JWE and PKCS11 type of encryption with local unpack keys"
 	echo
 
-	rm -f ${LOCAL_KEYS_PATH}/*
+	rm -f "${LOCAL_KEYS_PATH}"/*
 
 	echo "Testing creation of container from encrypted image with local key (JWK)"
 
 	recipient=jwe:${PUBKEYJWK}
 	$CTR images encrypt \
-		--recipient ${recipient} \
+		--recipient "${recipient}" \
 		${BASH} ${BASH_ENC}
 	failExit $? "Image encryption with JWE failed; public key: ${recipient}"
 
@@ -869,8 +865,8 @@ testLocalKeys() {
 
 	# Create testcontainer1 from encrypted bash image ${BASH_ENC}
 	# Creating the container without providing (right) key must fail
-	MSG=$(sudo $CTR container create ${BASH_ENC} testcontainer1 2>&1)
-	if [ $? -eq 0 ]; then
+	# shellcheck disable=SC2086
+	if MSG=$(sudo $CTR container create ${BASH_ENC} testcontainer1 2>&1); then
 		MSG=$($CTR container rm testcontainer1 2>&1)
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to create a container from encrypted image when JWK key file is not available"
@@ -878,7 +874,7 @@ testLocalKeys() {
 	MSG=$($CTR snapshot rm testcontainer1 2>&1)
 
 	# creating the container when providing right key must work
-	cp ${PRIVKEYJWK} ${LOCAL_KEYS_PATH}/.
+	cp "${PRIVKEYJWK}" "${LOCAL_KEYS_PATH}"/.
 	MSG=$(sudo bash -c "$CTR container create --skip-decrypt-auth ${BASH_ENC} testcontainer1 2>&1")
 	failExit $? "Should have been able to create a container from encrypted image when JWK key file is available\n${MSG}"
 	MSG=$($CTR container rm testcontainer1 2>&1)
@@ -889,11 +885,10 @@ testLocalKeys() {
 	# authorization will fail since no keys are provided via command line that ctr-enc
 	# could do authorization with (on client side!). To make running the image fail we
 	# don't pass --skip-decrypt-auth.
-	rm -f ${LOCAL_KEYS_PATH}/*
-	MSG=$(sudo bash -c "$CTR run \
+	rm -f "${LOCAL_KEYS_PATH}"/*
+	if MSG=$(sudo bash -c "$CTR run \
 		--rm \
-		${BASH_ENC} testcontainer1 echo 'Hello world'" 2>&1)
-	if [ $? -eq 0 ]; then
+		${BASH_ENC} testcontainer1 echo 'Hello world'" 2>&1); then
 		MSG=$($CTR snapshot rm testcontainer1 2>&1)
 		failExit 1 "Should not have been able to run a container from encrypted image when JWK key file is not available"
 	fi
@@ -902,7 +897,7 @@ testLocalKeys() {
 	# Running the container when providing right key must work
 	# This only works if --skip-decrypt-auth is passed since no keys are provided
 	# on the command line and ctr-enc would otherwise do authorization
-	cp ${PRIVKEYJWK} ${LOCAL_KEYS_PATH}/.
+	cp "${PRIVKEYJWK}" "${LOCAL_KEYS_PATH}"/.
 	MSG=$(sudo bash -c "$CTR run \
 		--rm \
 		--skip-decrypt-auth \
@@ -937,24 +932,24 @@ authorityKeyIdentifier=keyid,issuer
 basicConstraints=CA:TRUE
 "
 	MSG="$(openssl req -config <(echo "${CFG}") -newkey rsa:2048 \
-		-x509 -extensions ext -days 365 -nodes -keyout ${CAKEY} -out ${CACERT} \
+		-x509 -extensions ext -days 365 -nodes -keyout "${CAKEY}" -out "${CACERT}" \
 		-subj '/CN=foo/' 2>&1)"
 	failExit $? "Could not create root CA's certificate\n${MSG}"
 
-	MSG="$(openssl genrsa -out ${CLIENTCERTKEY} 2048 2>&1)"
+	MSG="$(openssl genrsa -out "${CLIENTCERTKEY}" 2048 2>&1)"
 	failExit $? "Could not create client key\n$MSG"
-	MSG="$(openssl req -new -key ${CLIENTCERTKEY} -out ${CLIENTCERTCSR} -subj '/CN=bar/' 2>&1)"
+	MSG="$(openssl req -new -key "${CLIENTCERTKEY}" -out "${CLIENTCERTCSR}" -subj '/CN=bar/' 2>&1)"
 	failExit $? "Could not create client ertificate signing request\n$MSG"
-	MSG="$(openssl x509 -req -in ${CLIENTCERTCSR} -CA ${CACERT} -CAkey ${CAKEY} -CAcreateserial \
-		-out ${CLIENTCERT} -days 10 -sha256 2>&1)"
+	MSG="$(openssl x509 -req -in "${CLIENTCERTCSR}" -CA "${CACERT}" -CAkey "${CAKEY}" -CAcreateserial \
+		-out "${CLIENTCERT}" -days 10 -sha256 2>&1)"
 	failExit $? "Could not create client certificate\n$MSG"
 
-	MSG="$(openssl genrsa -out ${CLIENT2CERTKEY} 2048 2>&1)"
+	MSG="$(openssl genrsa -out "${CLIENT2CERTKEY}" 2048 2>&1)"
 	failExit $? "Could not create client2 key\n$MSG"
-	MSG="$(openssl req -new -key ${CLIENT2CERTKEY} -out ${CLIENT2CERTCSR} -subj '/CN=bar/' 2>&1)"
+	MSG="$(openssl req -new -key "${CLIENT2CERTKEY}" -out "${CLIENT2CERTCSR}" -subj '/CN=bar/' 2>&1)"
 	failExit $? "Could not create client2 certificate signing request\n$MSG"
-	MSG="$(openssl x509 -req -in ${CLIENT2CERTCSR} -CA ${CACERT} -CAkey ${CAKEY} -CAcreateserial \
-		-out ${CLIENT2CERT} -days 10 -sha256 2>&1)"
+	MSG="$(openssl x509 -req -in "${CLIENT2CERTCSR}" -CA "${CACERT}" -CAkey "${CAKEY}" -CAcreateserial \
+		-out "${CLIENT2CERT}" -days 10 -sha256 2>&1)"
 	failExit $? "Could not create client2 certificate\n$MSG"
 }
 
@@ -965,7 +960,7 @@ testPKCS7() {
 
 	for recipient in pkcs7:${CLIENTCERT}; do
 		$CTR images encrypt \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			${ALPINE} ${ALPINE_ENC}
 		failExit $? "Image encryption with PKCS7 failed; public key: ${recipient}"
 
@@ -980,12 +975,12 @@ testPKCS7() {
 			<(echo -n "ENCRYPTIONpkcs7")
 		failExit $? "Image layerinfo on PKCS7 encrypted image shows unexpected encryption"
 
-		for privKeyAndRecipient in "${CLIENTCERTKEY}:${CLIENTCERT}"; do
-			privkey="$(echo ${privKeyAndRecipient} | cut -d ":" -f1)"
-			recp="$(echo ${privKeyAndRecipient} | cut -d ":" -f2)"
+		for privKeyAndRecipient in ${CLIENTCERTKEY}:${CLIENTCERT}; do
+			privkey="$(echo "${privKeyAndRecipient}" | cut -d ":" -f1)"
+			recp="$(echo "${privKeyAndRecipient}" | cut -d ":" -f2)"
 			$CTR images decrypt \
-				--dec-recipient ${recipient} \
-				--key ${privkey} \
+				--dec-recipient "${recipient}" \
+				--key "${privkey}" \
 				${ALPINE_ENC} ${ALPINE_DEC}
 			failExit $? "Image decryption with PKCS7 failed: private key: ${privkey}"
 
@@ -1007,23 +1002,23 @@ testPKCS7() {
 
 	echo "Testing adding a PKCS7 recipient"
 	$CTR images encrypt \
-		--recipient pkcs7:${CLIENTCERT} \
+		--recipient "pkcs7:${CLIENTCERT}" \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption with PKCS7 failed; public key: ${recipient}"
 
 	$CTR images encrypt \
-		--key ${CLIENTCERTKEY} \
-		--dec-recipient pkcs7:${CLIENTCERT} \
-		--recipient pkcs7:${CLIENT2CERT} \
+		--key "${CLIENTCERTKEY}" \
+		--dec-recipient "pkcs7:${CLIENTCERT}" \
+		--recipient "pkcs7:${CLIENT2CERT}" \
 		${ALPINE_ENC}
 	failExit $? "Adding recipient to PKCS7 encrypted image failed"
 
 	for privKeyAndRecipient in "${CLIENTCERTKEY}:${CLIENTCERT}" "${CLIENT2CERTKEY}:${CLIENT2CERT}"; do
-		privkey="$(echo ${privKeyAndRecipient} | cut -d ":" -f1)"
-		recp="$(echo ${privKeyAndRecipient} | cut -d ":" -f2)"
+		privkey="$(echo "${privKeyAndRecipient}" | cut -d ":" -f1)"
+		recp="$(echo "${privKeyAndRecipient}" | cut -d ":" -f2)"
 		$CTR images decrypt \
-			--key ${privkey} \
-			--dec-recipient pkcs7:${recp} \
+			--key "${privkey}" \
+			--dec-recipient "pkcs7:${recp}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with PKCS7 failed: private key: ${privkey}"
 
@@ -1052,7 +1047,7 @@ setupPKCS11() {
 	export SOFTHSM_SETUP_CONFIGDIR=${WORKDIR}
 	# Env. variable for ctr-enc
 	export OCICRYPT_CONFIG=${WORKDIR}/pkcs11-conf.yaml
-	cat <<_EOF_ >${OCICRYPT_CONFIG}
+	cat <<_EOF_ >"${OCICRYPT_CONFIG}"
 pkcs11:
   module-directories:
     - /usr/lib64/pkcs11/
@@ -1068,7 +1063,7 @@ _EOF_
 	output=$(${SOFTHSM_SETUP} setup 2>&1)
 	failExit $? "'softhsm_setup setup' failed: ${output}"
 	keyuri=$(echo "${output}" | cut -d " " -f2)
-	cat <<_EOF_ >${SOFTHSM_KEY}
+	cat <<_EOF_ >"${SOFTHSM_KEY}"
 pkcs11:
   uri: ${keyuri}
 module:
@@ -1078,7 +1073,7 @@ _EOF_
 
 	# Note: Need to set OCICRYPT_OAEP_HASHALG=sha1 to be able to decrypt after using the PEM key!
 	SOFTHSM_KEY_PEM=${WORKDIR}/softhsm_key.pem
-	${SOFTHSM_SETUP} getpubkey > ${SOFTHSM_KEY_PEM}
+	${SOFTHSM_SETUP} getpubkey > "${SOFTHSM_KEY_PEM}"
 	failExit $? "'softhsm_setup getpubkey' failed"
 }
 
@@ -1092,7 +1087,7 @@ testPKCS11() {
 
 	for recipient in pkcs11:${SOFTHSM_KEY} pkcs11:${SOFTHSM_KEY_PEM}; do
 		$CTR images encrypt \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			${ALPINE} ${ALPINE_ENC}
 		failExit $? "Image encryption with PKCS11 failed; public key: ${recipient}"
 
@@ -1109,7 +1104,7 @@ testPKCS11() {
 
 		for privkey in ${SOFTHSM_KEY}; do
 			$CTR images decrypt \
-				--key ${privkey} \
+				--key "${privkey}" \
 				${ALPINE_ENC} ${ALPINE_DEC}
 			failExit $? "Image decryption with PKCS11 failed: private key: ${privkey}"
 
@@ -1146,16 +1141,16 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 
 	echo "Testing large recipient list"
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--recipient pgp:testkey1@key.org \
 		--recipient pgp:testkey2@key.org \
-		--recipient jwe:${PUBKEYPEM} \
-		--recipient jwe:${PUBKEY2PEM} \
-		--recipient pkcs7:${CLIENTCERT} \
-		--recipient pkcs7:${CLIENT2CERT} \
-		--recipient pkcs11:${SOFTHSM_KEY} \
-		--recipient pkcs11:${SOFTHSM_KEY_PEM} \
+		--recipient "jwe:${PUBKEYPEM}" \
+		--recipient "jwe:${PUBKEY2PEM}" \
+		--recipient "pkcs7:${CLIENTCERT}" \
+		--recipient "pkcs7:${CLIENT2CERT}" \
+		--recipient "pkcs11:${SOFTHSM_KEY}" \
+		--recipient "pkcs11:${SOFTHSM_KEY_PEM}" \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption to many different recipients failed"
 	LAYER_INFO_ALPINE_ENC="$($CTR images layerinfo ${ALPINE_ENC})"
@@ -1173,7 +1168,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 
 	echo "Testing adding first PGP and then JWE and PKCS7 and PKCS11 recipients"
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--recipient pgp:testkey1@key.org \
 		${ALPINE} ${ALPINE_ENC}
@@ -1187,9 +1182,9 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 			pkcs11:${SOFTHSM_KEY} pkcs11:${SOFTHSM_KEY_PEM} \
 			${KEYPROVIDER:+provider:testkeyprovider:123}; do
 		$CTR images encrypt \
-			--gpg-homedir ${GPGHOMEDIR} \
+			--gpg-homedir "${GPGHOMEDIR}" \
 			--gpg-version 2 \
-			--recipient ${recipient} \
+			--recipient "${recipient}" \
 			--key <(echo "${GPGTESTKEY1}" | base64 -d) \
 			${ALPINE_ENC}
 		failExit $? "Adding ${recipient} failed"
@@ -1221,7 +1216,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 	# everyone must be able to decrypt it -- first JWE ...
 	for privkey in ${PRIVKEYPEM} ${PRIVKEY2PEM}; do
 		$CTR images decrypt \
-			--key ${privkey} \
+			--key "${privkey}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with JWE failed: private key: ${privkey}"
 
@@ -1238,7 +1233,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 	# ... then pgp
 	for privkey in ${GPGTESTKEY1} ${GPGTESTKEY2}; do
 		$CTR images decrypt \
-			--gpg-homedir ${GPGHOMEDIR} \
+			--gpg-homedir "${GPGHOMEDIR}" \
 			--gpg-version 2 \
 			--key <(echo "${privkey}" | base64 -d) \
 			${ALPINE_ENC} ${ALPINE_DEC}
@@ -1256,11 +1251,11 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 
 	# and then pkcs7
 	for privKeyAndRecipient in "${CLIENTCERTKEY}:${CLIENTCERT}" "${CLIENT2CERTKEY}:${CLIENT2CERT}"; do
-		privkey="$(echo ${privKeyAndRecipient} | cut -d ":" -f1)"
-		recp="$(echo ${privKeyAndRecipient} | cut -d ":" -f2)"
+		privkey="$(echo "${privKeyAndRecipient}" | cut -d ":" -f1)"
+		recp="$(echo "${privKeyAndRecipient}" | cut -d ":" -f2)"
 		$CTR images decrypt \
-			--key ${privkey} \
-			--dec-recipient pkcs7:${recp} \
+			--key "${privkey}" \
+			--dec-recipient "pkcs7:${recp}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with PKCS7 failed: private key: ${privkey}"
 
@@ -1277,7 +1272,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 	# and finally pkcs11
 	for privkey in ${SOFTHSM_KEY}; do
 		$CTR images decrypt \
-			--key ${privkey} \
+			--key "${privkey}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with PKCS11 failed: private key: ${privkey}"
 
@@ -1294,7 +1289,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 	# and if KEYPROVIDER is set, also try provider:
 	for keyprovider in ${KEYPROVIDER:+provider:testkeyprovider:123}; do
 		$CTR images decrypt \
-			--key ${keyprovider} \
+			--key "${keyprovider}" \
 			${ALPINE_ENC} ${ALPINE_DEC}
 		failExit $? "Image decryption with keyprovider failed: private key: ${keyprovider}"
 
@@ -1312,7 +1307,7 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 
 	echo "Testing adding first JWE and then PGP and PKCS7 and PKCS11 recipients"
 	$CTR images encrypt \
-		--recipient jwe:${PUBKEYPEM} \
+		--recipient "jwe:${PUBKEYPEM}" \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption with JWE failed; public key: ${recipient}"
 
@@ -1322,10 +1317,10 @@ testPGPandJWEandPKCS7andPKCS11andKeyprovider() {
 			pkcs7:${CLIENTCERT} pkcs7:${CLIENT2CERT} \
 			pkcs11:${SOFTHSM_KEY} pkcs11:${SOFTHSM_KEY_PEM}; do
 		$CTR images encrypt \
-			--gpg-homedir ${GPGHOMEDIR} \
+			--gpg-homedir "${GPGHOMEDIR}" \
 			--gpg-version 2 \
-			--recipient ${recipient} \
-			--key ${PRIVKEYPEM} \
+			--recipient "${recipient}" \
+			--key "${PRIVKEYPEM}" \
 			${ALPINE_ENC}
 		failExit $? "Adding ${recipient} failed"
 
@@ -1362,7 +1357,7 @@ setupKeyprovider() {
 	fi
 	export OCICRYPT_KEYPROVIDER_CONFIG=${WORKDIR}/ocicrypt-keyprovider.conf
 
-	cat <<_EOF_ >${OCICRYPT_KEYPROVIDER_CONFIG}
+	cat <<_EOF_ >"${OCICRYPT_KEYPROVIDER_CONFIG}"
 {
   "key-providers": {
     "testkeyprovider": {
@@ -1412,6 +1407,7 @@ testKeyprovider() {
 		<(echo -n "ENCRYPTIONprovider.testkeyprovider")
 	failExit $? "Image layerinfo on keyprovider encrypted image shows unexpected encryption"
 
+	# shellcheck disable=SC2086
 	MSG=$(sudo $CTR container create  --skip-decrypt-auth --key provider:testkeyprovider:xyz ${ALPINE_ENC} testcontainer1 2>&1)
 
 	failExit $? "Should have been able to create a container from encrypted (keyprovider)\n${MSG}"
@@ -1440,16 +1436,16 @@ testKeyprovider() {
 
 	echo "Testing large recpient list"
 	$CTR images encrypt \
-		--gpg-homedir ${GPGHOMEDIR} \
+		--gpg-homedir "${GPGHOMEDIR}" \
 		--gpg-version 2 \
 		--recipient pgp:testkey1@key.org \
 		--recipient pgp:testkey2@key.org \
-		--recipient jwe:${PUBKEYPEM} \
-		--recipient jwe:${PUBKEY2PEM} \
-		--recipient pkcs7:${CLIENTCERT} \
-		--recipient pkcs7:${CLIENT2CERT} \
-		--recipient pkcs11:${SOFTHSM_KEY} \
-		--recipient pkcs11:${SOFTHSM_KEY_PEM} \
+		--recipient "jwe:${PUBKEYPEM}" \
+		--recipient "jwe:${PUBKEY2PEM}" \
+		--recipient "pkcs7:${CLIENTCERT}" \
+		--recipient "pkcs7:${CLIENT2CERT}" \
+		--recipient "pkcs11:${SOFTHSM_KEY}" \
+		--recipient "pkcs11:${SOFTHSM_KEY_PEM}" \
 		--recipient provider:testkeyprovider:foobar \
 		${ALPINE} ${ALPINE_ENC}
 	failExit $? "Image encryption to many different recipients failed"
