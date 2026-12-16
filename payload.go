@@ -30,6 +30,7 @@ const (
 var PayloadToolIDs = []string{
 	"io.containerd.ocicrypt.decoder.v1.tar",
 	"io.containerd.ocicrypt.decoder.v1.tar.gzip",
+	"io.containerd.ocicrypt.decoder.v1.tar.zstd",
 }
 
 func init() {
