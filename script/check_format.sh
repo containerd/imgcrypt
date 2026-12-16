@@ -14,8 +14,9 @@
 #   See the License for the specific language governing permissions and
 #   limitations under the License.
 
-out=$(gofmt -d ./cmd ./images)
-[ $? -ne 0 ] && exit 1
+if ! out=$(gofmt -d ./cmd ./images); then
+	exit 1
+fi
 if [ "$out" != "" ]; then
 	echo "$out"
 	exit 1
